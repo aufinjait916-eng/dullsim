@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  /* Precision CAD range slider */
+  input[type="range"].cad-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: #e2e8f0;
+    outline: none;
+  }
+
+  input[type="range"].cad-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: #0f172a;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 1px #94a3b8;
+    cursor: pointer;
+    transition: background-color 150ms ease, transform 150ms ease;
+  }
+
+  input[type="range"].cad-slider::-webkit-slider-thumb:hover {
+    background: #1d4ed8;
+    transform: scale(1.08);
+  }
+
+  input[type="range"].cad-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: #0f172a;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 1px #94a3b8;
+    cursor: pointer;
+  }
+
+  input[type="range"].cad-slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 2px #2563eb;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "RingCut 2D",
+  "description": "Precision 2D CNC ring machining kinematics simulator and line diagram generator for 5-axis horizontal fly-cutting spindles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
