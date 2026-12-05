@@ -1,5 +1,5 @@
-# Stage 1: Build the Vite production bundle
-FROM node:22-alpine AS builder
+# Stage 1: Build the static Vite bundle natively on the host runner (no QEMU emulation needed)
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 
 WORKDIR /app
 
