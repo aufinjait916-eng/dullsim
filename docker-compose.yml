@@ -1,0 +1,8 @@
+services:
+  dullsim:
+    # Replace <your-github-username>/<your-repo-name> with your lowercase GitHub repo path
+    image: ghcr.io/<your-github-username>/<your-repo-name>:latest
+    container_name: dullsim
+    restart: unless-stopped
+    ports:
+      - "3000:80"
