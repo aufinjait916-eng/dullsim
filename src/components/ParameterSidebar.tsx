@@ -5,107 +5,24 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  Lock,
+  Play,
   RotateCcw,
   Upload,
 } from 'lucide-react';
 import { CncParams, SyncMode } from '../types/cnc';
 import { MACHINE_PRESETS } from '../engine/kinematics';
+import { NumericField } from './NumericField';
 
 interface ParameterSidebarProps {
   params: CncParams;
   activePresetId: string | null;
+  hasPendingChanges: boolean;
   onChangeParam: <K extends keyof CncParams>(key: K, value: CncParams[K]) => void;
+  onGenerate: () => void;
   onSelectPreset: (presetId: string) => void;
   onReset: () => void;
   onExportParams: () => void;
   onImportParams: (rawJson: string) => { ok: true } | { ok: false; error: string };
-}
-
-interface NumberControlProps {
-  label: string;
-  unit: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  sliderMin?: number;
-  sliderMax?: number;
-  readOnly?: boolean;
-  hint?: string;
-  onChange: (val: number) => void;
-}
-
-function NumberControl({
-  label,
-  unit,
-  value,
-  min,
-  max,
-  step,
-  sliderMin,
-  sliderMax,
-  readOnly = false,
-  hint,
-  onChange,
-}: NumberControlProps) {
-  const effectiveSliderMin = sliderMin ?? min;
-  const effectiveSliderMax = sliderMax ?? max;
-  const clampedSliderVal = Math.max(
-    effectiveSliderMin,
-    Math.min(effectiveSliderMax, value)
-  );
-
-  const handleNumberInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const parsed = parseFloat(e.target.value);
-    if (!Number.isNaN(parsed)) {
-      onChange(parsed);
-    }
-  };
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <label className="text-xs font-medium text-slate-700 flex items-center gap-1.5 truncate">
-          <span>{label}</span>
-          {readOnly && <Lock className="w-3 h-3 text-slate-400 shrink-0" aria-label="Auto-synchronized" />}
-        </label>
-        <div className="flex items-center gap-1 shrink-0">
-          <input
-            type="number"
-            value={Number.isFinite(value) ? value : 0}
-            min={min}
-            max={max}
-            step={step}
-            readOnly={readOnly}
-            onChange={handleNumberInput}
-            aria-label={`${label} (${unit})`}
-            className={`w-20 px-2 py-1 text-right text-xs font-mono tabular-nums rounded border transition-colors focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 ${
-              readOnly
-                ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
-                : 'bg-white text-slate-900 border-slate-300 hover:border-slate-400'
-            }`}
-          />
-          <span className="text-[11px] font-mono text-slate-500 w-12 text-left shrink-0">
-            {unit}
-          </span>
-        </div>
-      </div>
-      {!readOnly && (
-        <input
-          type="range"
-          className="cad-slider w-full block"
-          min={effectiveSliderMin}
-          max={effectiveSliderMax}
-          step={step}
-          value={clampedSliderVal}
-          onChange={(e) => onChange(parseFloat(e.target.value))}
-          aria-label={`${label} slider`}
-        />
-      )}
-      {hint && <p className="text-[11px] text-slate-500 leading-snug">{hint}</p>}
-    </div>
-  );
 }
 
 interface AccordionSectionProps {
@@ -148,7 +65,9 @@ function AccordionSection({
 export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
   params,
   activePresetId,
+  hasPendingChanges,
   onChangeParam,
+  onGenerate,
   onSelectPreset,
   onReset,
   onExportParams,
@@ -189,7 +108,6 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
       setIoNotice({ type: 'error', text: 'Failed to read the selected file.' });
     };
     reader.readAsText(file);
-    // Reset input so loading the same filename again triggers onChange
     e.target.value = '';
   };
 
@@ -197,11 +115,11 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
   const xSliderMax = Math.max(20, Math.ceil(params.ringWidth * 2));
 
   return (
-    <aside className="w-full lg:w-[360px] xl:w-[380px] shrink-0 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col lg:h-full">
+    <div className="flex-1 flex flex-col min-h-0">
       {/* Preset, Export/Load JSON & Reset Header */}
-      <div className="px-4 py-3 border-b border-slate-200 bg-white space-y-2.5">
+      <div className="px-4 py-3 border-b border-slate-200 bg-white space-y-2.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-slate-900">Machining Setup</span>
+          <span className="text-xs font-semibold text-slate-900">White M/C Setup</span>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -302,26 +220,32 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
       <div className="flex-1 overflow-y-auto divide-y divide-slate-200/0">
         <AccordionSection
           title="01. Ring & Speed Synchronization"
-          subtitle="Outer diameter, B-axis clamp, horizontal spindle"
+          subtitle="Outer diameter up to 70 mm, B-axis clamp, horizontal spindle"
           defaultOpen={true}
         >
-          <NumberControl
+          <NumericField
             label="Ring Outer Diameter"
             unit="mm"
             value={params.ringOuterDiameter}
             min={10}
-            max={40}
+            max={70}
+            sliderMin={10}
+            sliderMax={70}
             step={0.1}
             onChange={(v) => onChangeParam('ringOuterDiameter', v)}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="Ring Width (X Span)"
             unit="mm"
             value={params.ringWidth}
             min={2}
-            max={20}
+            max={30}
+            sliderMin={2}
+            sliderMax={20}
             step={0.1}
             onChange={(v) => onChangeParam('ringWidth', v)}
+            onSubmit={onGenerate}
           />
 
           <div className="pt-1 space-y-1.5">
@@ -344,7 +268,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             </div>
           </div>
 
-          <NumberControl
+          <NumericField
             label="Number of Cuts"
             unit="cuts"
             value={params.numberOfCuts}
@@ -355,8 +279,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             readOnly={params.syncMode === 'independent'}
             hint="Synchronized ratio N_spindle / N_B along the 360° outer circumference."
             onChange={(v) => onChangeParam('numberOfCuts', Math.max(1, Math.round(v)))}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="B-Axis Rotation"
             unit="RPM"
             value={params.bAxisRpm}
@@ -366,8 +291,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             step={0.5}
             readOnly={params.syncMode === 'drive-b-axis'}
             onChange={(v) => onChangeParam('bAxisRpm', Math.max(0.1, v))}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="Horizontal Spindle"
             unit="RPM"
             value={params.spindleRpm}
@@ -377,6 +303,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             step={10}
             readOnly={params.syncMode === 'drive-spindle'}
             onChange={(v) => onChangeParam('spindleRpm', Math.max(1, v))}
+            onSubmit={onGenerate}
           />
         </AccordionSection>
 
@@ -385,7 +312,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           subtitle="Cut depth, spindle cutting radius, V-angle"
           defaultOpen={true}
         >
-          <NumberControl
+          <NumericField
             label="Vertical Z Depth of Cut"
             unit="mm"
             value={params.zDepth}
@@ -394,8 +321,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             sliderMax={0.8}
             step={0.01}
             onChange={(v) => onChangeParam('zDepth', Math.max(0.005, v))}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="Spindle Cutting Radius"
             unit="mm"
             value={params.spindleRadius}
@@ -405,8 +333,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             step={0.5}
             hint="Determines cut arc length on the ring surface for a given Z depth."
             onChange={(v) => onChangeParam('spindleRadius', Math.max(0.5, v))}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="V-Tool Cutting Angle"
             unit="deg"
             value={params.vToolAngle}
@@ -414,6 +343,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             max={170}
             step={1}
             onChange={(v) => onChangeParam('vToolAngle', Math.max(15, Math.min(175, v)))}
+            onSubmit={onGenerate}
           />
         </AccordionSection>
 
@@ -422,7 +352,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           subtitle="X along ring width · Y perpendicular to X"
           defaultOpen={true}
         >
-          <NumberControl
+          <NumericField
             label="X Start Position"
             unit="mm"
             value={params.xStart}
@@ -432,8 +362,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             sliderMax={xSliderMax}
             step={0.1}
             onChange={(v) => onChangeParam('xStart', v)}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="X End Position"
             unit="mm"
             value={params.xEnd}
@@ -444,8 +375,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             step={0.1}
             hint={`Ring surface spans 0.0 – ${params.ringWidth.toFixed(1)} mm; negative or >${params.ringWidth.toFixed(1)} mm values allow edge entry and overtravel.`}
             onChange={(v) => onChangeParam('xEnd', v)}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="X Axis Feed"
             unit="mm/min"
             value={params.xFeed}
@@ -454,10 +386,11 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             sliderMax={200}
             step={1}
             onChange={(v) => onChangeParam('xFeed', Math.max(0, v))}
+            onSubmit={onGenerate}
           />
 
           <div className="pt-2 border-t border-slate-200/80">
-            <NumberControl
+            <NumericField
               label="Y Axis Offset"
               unit="mm"
               value={params.yOffset}
@@ -468,6 +401,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
               step={0.1}
               hint="Perpendicular to X: 0 = ring center, negative = left, positive = right."
               onChange={(v) => onChangeParam('yOffset', v)}
+              onSubmit={onGenerate}
             />
           </div>
         </AccordionSection>
@@ -480,7 +414,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           <div className="text-[11px] font-semibold text-slate-600">
             1st Cycle (X Start → X End)
           </div>
-          <NumberControl
+          <NumericField
             label="C1 Start Angle"
             unit="deg"
             value={params.cStart}
@@ -488,8 +422,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             max={90}
             step={1}
             onChange={(v) => onChangeParam('cStart', v)}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="C1 Stop Angle"
             unit="deg"
             value={params.cStop}
@@ -497,8 +432,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             max={90}
             step={1}
             onChange={(v) => onChangeParam('cStop', v)}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="C Axis Feed"
             unit="deg/m"
             value={params.cFeed}
@@ -507,6 +443,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             sliderMax={3000}
             step={10}
             onChange={(v) => onChangeParam('cFeed', Math.max(0, v))}
+            onSubmit={onGenerate}
           />
 
           {/* 2nd Cycle C-Axis Toggle & Angles */}
@@ -530,7 +467,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
 
             {params.enableSecondCycle && (
               <div className="space-y-3 p-2.5 rounded bg-white border border-slate-200">
-                <NumberControl
+                <NumericField
                   label="C2 Start Angle"
                   unit="deg"
                   value={params.c2Start}
@@ -538,8 +475,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                   max={90}
                   step={1}
                   onChange={(v) => onChangeParam('c2Start', v)}
+                  onSubmit={onGenerate}
                 />
-                <NumberControl
+                <NumericField
                   label="C2 Stop Angle"
                   unit="deg"
                   value={params.c2Stop}
@@ -547,6 +485,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
                   max={90}
                   step={1}
                   onChange={(v) => onChangeParam('c2Stop', v)}
+                  onSubmit={onGenerate}
                 />
               </div>
             )}
@@ -558,7 +497,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           subtitle="Clamping head pitch angle and angular feed"
           defaultOpen={true}
         >
-          <NumberControl
+          <NumericField
             label="A Start Angle"
             unit="deg"
             value={params.aStart}
@@ -566,8 +505,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             max={40}
             step={0.5}
             onChange={(v) => onChangeParam('aStart', v)}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="A End Angle"
             unit="deg"
             value={params.aEnd}
@@ -575,8 +515,9 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             max={40}
             step={0.5}
             onChange={(v) => onChangeParam('aEnd', v)}
+            onSubmit={onGenerate}
           />
-          <NumberControl
+          <NumericField
             label="A Axis Feed"
             unit="deg/m"
             value={params.aFeed}
@@ -585,6 +526,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
             sliderMax={1200}
             step={5}
             onChange={(v) => onChangeParam('aFeed', Math.max(0, v))}
+            onSubmit={onGenerate}
           />
         </AccordionSection>
 
@@ -650,6 +592,29 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
           </div>
         </AccordionSection>
       </div>
-    </aside>
+
+      {/* Pinned Generate Diagram Action Bar */}
+      <div className="px-4 py-3 bg-white border-t border-slate-200 shrink-0 space-y-1.5">
+        <button
+          type="button"
+          onClick={onGenerate}
+          className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 ${
+            hasPendingChanges
+              ? 'bg-blue-700 hover:bg-blue-800 text-white'
+              : 'bg-slate-900 hover:bg-slate-800 text-white'
+          }`}
+        >
+          <Play className="w-3.5 h-3.5" />
+          <span>
+            {hasPendingChanges ? 'Generate Line Diagram (Update)' : 'Generate Line Diagram'}
+          </span>
+        </button>
+        <p className="text-[11px] text-slate-500 text-center">
+          {hasPendingChanges
+            ? 'Parameters edited — click Generate or press Enter to render.'
+            : 'Diagram matches current White M/C parameters.'}
+        </p>
+      </div>
+    </div>
   );
 };

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CncParams, SimulationResult } from '../types/cnc';
+import { RingRenderSpec, SimulationResult } from '../types/cnc';
 import { clamp } from './kinematics';
 
 export type GoldFinishId = '18k' | '22k' | '14k' | 'rose';
@@ -70,7 +70,7 @@ export interface RingSurfaceMaps {
  * so V-keels, facet intersections, and cut rims remain crisp at macro zoom.
  */
 export function buildRingSurfaceMaps(
-  params: CncParams,
+  ringSpec: RingRenderSpec,
   sim: SimulationResult,
   finishId: GoldFinishId,
   maxAnisotropy: number,
@@ -84,7 +84,7 @@ export function buildRingSurfaceMaps(
   const totalPx = texW * texH;
 
   const circMm = Math.max(1, sim.circumferenceMm);
-  const widthMm = Math.max(0.5, params.ringWidth);
+  const widthMm = Math.max(0.5, ringSpec.ringWidth);
   const mmPerPxU = circMm / texW;
   const mmPerPxV = widthMm / texH;
 
@@ -98,7 +98,7 @@ export function buildRingSurfaceMaps(
   // Rim proximity (1 = right inside sharp cut rim edge)
   const rimEdgeBuf = new Float32Array(totalPx);
 
-  let maxCarveDepthMm = Math.max(0.02, params.zDepth);
+  let maxCarveDepthMm = Math.max(0.02, ringSpec.zDepth);
 
   // Boost analytical flank slope slightly so mirror-cut V-facets catch dramatic bright/dark studio contrast
   const flankNormalBoost = 1.45;

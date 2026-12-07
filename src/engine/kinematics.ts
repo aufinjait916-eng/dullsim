@@ -734,7 +734,7 @@ export function generateExportSvg(
   </defs>
   <rect width="${totalW}" height="${totalH}" fill="#ffffff" />
   <text x="${marginL}" y="24" font-family="sans-serif" font-size="14" font-weight="600" fill="#0f172a">
-    RingCut 2D — Unrolled Ring Outer Surface Cut Diagram (OD ${params.ringOuterDiameter.toFixed(2)} mm · Width ${params.ringWidth.toFixed(2)} mm · ${sim.cuts.length} Cuts)
+    RingCut 2D [White M/C] — Unrolled Ring Outer Surface Cut Diagram (OD ${params.ringOuterDiameter.toFixed(2)} mm · Width ${params.ringWidth.toFixed(2)} mm · ${sim.cuts.length} Cuts)
   </text>
   ${gridLines.join('\n  ')}
   <rect x="${marginL}" y="${marginT}" width="${drawW}" height="${drawH}" fill="none" stroke="#0f172a" stroke-width="1.5" />
@@ -792,17 +792,19 @@ export function generateCutCsv(sim: SimulationResult): string {
 
 export interface ExportedParameterFile {
   format: 'ringcut-2d-params';
+  machine: 'white-mc';
   version: 2;
   exportedAt: string;
   params: CncParams;
 }
 
 /**
- * Serializes the current CNC parameters to a formatted JSON string for saving/reloading.
+ * Serializes the current White M/C CNC parameters to a formatted JSON string for saving/reloading.
  */
 export function serializeParamsJson(params: CncParams): string {
   const payload: ExportedParameterFile = {
     format: 'ringcut-2d-params',
+    machine: 'white-mc',
     version: 2,
     exportedAt: new Date().toISOString(),
     params,

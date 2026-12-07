@@ -1,11 +1,42 @@
+export type MachineId = 'white-mc' | 'cb';
+
+export interface MachineProfile {
+  id: MachineId;
+  name: string;
+  subtitle: string;
+}
+
+export const MACHINE_PROFILES: MachineProfile[] = [
+  {
+    id: 'white-mc',
+    name: 'White M/C',
+    subtitle: 'Horizontal fly-cutter · 5-Axis + Y',
+  },
+  {
+    id: 'cb',
+    name: 'CB',
+    subtitle: 'CB CNC ring machine',
+  },
+];
+
 export type SyncMode = 'drive-spindle' | 'drive-b-axis' | 'independent';
 
 export type AxisMotionMode = 'ramp' | 'oscillate';
 
 export type CycleMode = 'single-rev' | 'full-cycle';
 
-export type WorkspaceTab = 'diagram' | 'render3d' | 'axes' | 'geometry' | 'table';
+export type WhiteMcTab = 'diagram' | 'render3d' | 'axes' | 'geometry' | 'table';
+export type CbTab = 'cb-diagram' | 'render3d' | 'cb-axes' | 'cb-table';
+export type WorkspaceTab = WhiteMcTab | CbTab;
 
+/** Shared minimal ring specification consumed by the common 3D Gold Render engine */
+export interface RingRenderSpec {
+  ringOuterDiameter: number; // mm
+  ringWidth: number; // mm
+  zDepth: number; // mm
+}
+
+/** White M/C CNC parameters */
 export interface CncParams {
   // Ring geometry
   ringOuterDiameter: number; // mm (D)
@@ -46,6 +77,58 @@ export interface CncParams {
   // Cycle behavior
   cycleMode: CycleMode;
   axisMotionMode: AxisMotionMode;
+}
+
+/** CB CNC machine parameters (R-parameter controlled rotary milling machine) */
+export interface CbParams {
+  // Ring blank geometry
+  ringOuterDiameter: number; // mm (D, up to 70 mm)
+  ringWidth: number; // mm (W)
+
+  // Round 1 CB R-Parameters (start -> end of ring width)
+  rowGapR2: number; // R2: gap between two rows of cutting along ring width (mm)
+  depthOfCutR3: number; // R3: Z axis depth of cut (mm)
+  feedRateR4: number; // R4: feed rate per revolution of C axis (mm/rev)
+  lineAngleR5: number; // R5: angle of the row of cutting along the width (deg)
+  lineGapR6: number; // R6: gap between two consecutive cuts along circumference (mm)
+  millingSpeedR10: number; // R10: spindle milling speed (RPM)
+
+  // Round 2 CB R-Parameters (optional second round starting again from start -> end of width)
+  enableSecondRound: boolean;
+  rowGapR2_2: number;
+  depthOfCutR3_2: number;
+  feedRateR4_2: number;
+  lineAngleR5_2: number;
+  lineGapR6_2: number;
+  millingSpeedR10_2: number;
+
+  // Tool profile (used for exact V-cut width & arc length calculation)
+  cutterRadius: number; // mm
+  vToolAngle: number; // deg
+}
+
+export interface CbPreset {
+  id: string;
+  name: string;
+  summary: string;
+  params: CbParams;
+}
+
+export interface CbCutMeta {
+  rowCount: number;
+  cutsPerRow: number;
+  effectiveLineGapMm: number;
+  cAxisRpm: number;
+  surfaceSpeedMpm: number;
+  feedPerSpindleRevMm: number;
+  cutLengthMm: number;
+  vGrooveWidthMm: number;
+  rowPositionsMm: number[];
+  // Round 2 metadata (populated when enableSecondRound is true)
+  round2Enabled: boolean;
+  rowCount2: number;
+  cutsPerRow2: number;
+  rowPositionsMm2: number[];
 }
 
 export interface Point2D {

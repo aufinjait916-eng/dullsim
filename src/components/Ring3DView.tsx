@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { Camera, ChevronDown, ChevronUp, Download } from 'lucide-react';
-import { CncParams, SimulationResult } from '../types/cnc';
+import { MachineId, RingRenderSpec, SimulationResult } from '../types/cnc';
 import {
   GOLD_FINISHES,
   GoldFinishId,
@@ -12,8 +12,10 @@ import {
 } from '../engine/ringTextureMap';
 
 interface Ring3DViewProps {
-  params: CncParams;
+  ringSpec: RingRenderSpec;
   sim: SimulationResult;
+  machineId: MachineId;
+  machineName: string;
 }
 
 type CameraPresetId = 'hero' | 'top' | 'side' | 'macro';
@@ -140,15 +142,15 @@ function createContactShadowTexture(): THREE.CanvasTexture {
  * inner comfort-fit bore, top chamfer bevel, bottom chamfer bevel).
  */
 function buildCompositeGoldRing(
-  params: CncParams,
+  ringSpec: RingRenderSpec,
   maps: RingSurfaceMaps,
   finishId: GoldFinishId
 ): { group: THREE.Group; dispose: () => void } {
   const group = new THREE.Group();
   const alloy = GOLD_FINISHES[finishId];
 
-  const outerR = Math.max(4, params.ringOuterDiameter / 2);
-  const bandW = Math.max(1, params.ringWidth);
+  const outerR = Math.max(4, ringSpec.ringOuterDiameter / 2);
+  const bandW = Math.max(1, ringSpec.ringWidth);
   const thickness = Math.max(1.2, Math.min(2.6, outerR * 0.18));
   const innerR = Math.max(2, outerR - thickness);
   const bevel = Math.min(0.32, bandW * 0.08, thickness * 0.22);
@@ -267,8 +269,17 @@ function buildCompositeGoldRing(
   };
 }
 
-export const Ring3DView: React.FC<Ring3DViewProps> = ({ params, sim }) => {
+export const Ring3DView: React.FC<Ring3DViewProps> = ({
+  ringSpec,
+  sim,
+  machineId,
+  machineName,
+}) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const machineIdRef = useRef<MachineId>(machineId);
+  machineIdRef.current = machineId;
+  const ringScaleRef = useRef<number>(Math.max(1, ringSpec.ringOuterDiameter / 20));
+  ringScaleRef.current = Math.max(0.75, ringSpec.ringOuterDiameter / 20);
   const [goldFinish, setGoldFinish] = useState<GoldFinishId>('18k');
   const [backdrop, setBackdrop] = useState<BackdropMode>('light');
   const [activeCamPreset, setActiveCamPreset] = useState<CameraPresetId>('hero');
@@ -529,9 +540,18 @@ export const Ring3DView: React.FC<Ring3DViewProps> = ({ params, sim }) => {
     const transitionToPreset = (preset: CameraPreset) => {
       const box = new THREE.Box3().setFromObject(ringContainer);
       const centerY = Number.isFinite(box.max.y) ? (box.min.y + box.max.y) * 0.5 : 4.5;
+      const scale = ringScaleRef.current;
       camTransition = {
-        pos: new THREE.Vector3(preset.position[0], preset.position[1] + centerY * 0.35, preset.position[2]),
-        target: new THREE.Vector3(preset.target[0], centerY + preset.target[1], preset.target[2]),
+        pos: new THREE.Vector3(
+          preset.position[0] * scale,
+          preset.position[1] * scale + centerY * 0.35,
+          preset.position[2] * scale
+        ),
+        target: new THREE.Vector3(
+          preset.target[0] * scale,
+          centerY + preset.target[1] * scale,
+          preset.target[2] * scale
+        ),
       };
       requestRender();
     };
@@ -562,7 +582,7 @@ export const Ring3DView: React.FC<Ring3DViewProps> = ({ params, sim }) => {
 
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `ringcut-3d-gold-render.jpg`;
+      a.download = `ringcut-${machineIdRef.current}-3d-gold-render.jpg`;
       a.click();
       setExportStatus('Downloaded 2560×1706 sharp gold ring JPG render.');
       window.setTimeout(() => setExportStatus(null), 3500);
@@ -621,24 +641,35 @@ export const Ring3DView: React.FC<Ring3DViewProps> = ({ params, sim }) => {
     const maxAniso = engine.renderer.capabilities.getMaxAnisotropy();
     const maxTexSize = engine.renderer.capabilities.maxTextureSize;
     const maps = buildRingSurfaceMaps(
-      params,
+      ringSpec,
       sim,
       goldFinish,
       maxAniso,
       maxTexSize,
       engine.isSoftwareGl
     );
-    const built = buildCompositeGoldRing(params, maps, goldFinish);
+    const built = buildCompositeGoldRing(ringSpec, maps, goldFinish);
     engine.ringContainer.add(built.group);
 
-    // Scale contact shadow plane to match ring diameter
-    const shadowScale = Math.max(0.6, params.ringOuterDiameter / 20);
-    engine.shadowMesh.scale.set(shadowScale, shadowScale, 1);
+    // Scale contact shadow plane, orbit limits & camera framing to match ring diameter (up to 70 mm)
+    const diamScale = Math.max(0.75, ringSpec.ringOuterDiameter / 20);
+    engine.shadowMesh.scale.set(diamScale, diamScale, 1);
+    engine.controls.minDistance = Math.max(8, 8 * diamScale);
+    engine.controls.maxDistance = Math.max(68, 68 * diamScale);
 
-    // Update target center Y cleanly for current ring diameter
+    // Update target center Y cleanly for current ring diameter and reframe if camera is too close
     const box = new THREE.Box3().setFromObject(engine.ringContainer);
     const centerY = (box.min.y + box.max.y) * 0.5;
     engine.controls.target.y = centerY;
+    const minSafeCamDist = ringSpec.ringOuterDiameter * 0.95;
+    if (engine.camera.position.distanceTo(engine.controls.target) < minSafeCamDist) {
+      const hero = CAMERA_PRESETS[0];
+      engine.camera.position.set(
+        hero.position[0] * diamScale,
+        hero.position[1] * diamScale + centerY * 0.35,
+        hero.position[2] * diamScale
+      );
+    }
 
     engine.disposeRing = built.dispose;
     engine.disposeMaps = maps.dispose;
@@ -647,7 +678,7 @@ export const Ring3DView: React.FC<Ring3DViewProps> = ({ params, sim }) => {
       engine.renderer.compile(engine.scene, engine.camera);
     }
     engine.requestRender();
-  }, [params, sim, goldFinish]);
+  }, [ringSpec, sim, goldFinish]);
 
   // Update studio backdrop palette (Light Studio vs Dark Velvet)
   useEffect(() => {
@@ -700,9 +731,11 @@ export const Ring3DView: React.FC<Ring3DViewProps> = ({ params, sim }) => {
               : 'bg-slate-900/95 border-slate-700 text-slate-100'
           }`}
         >
+          <span className="font-semibold">{machineName}</span>
+          <span className="mx-2 opacity-40" aria-hidden="true">·</span>
           <span>{GOLD_FINISHES[goldFinish].label}</span>
           <span className="mx-2 opacity-40" aria-hidden="true">·</span>
-          <span>OD {params.ringOuterDiameter.toFixed(1)} mm</span>
+          <span>OD {ringSpec.ringOuterDiameter.toFixed(1)} mm</span>
           <span className="mx-2 opacity-40" aria-hidden="true">·</span>
           <span>{sim.cuts.length} cuts{sim.cycleCount === 2 ? ' (2 cycles)' : ''}</span>
         </div>
