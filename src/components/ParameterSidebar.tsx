@@ -408,7 +408,7 @@ export const ParameterSidebar: React.FC<ParameterSidebarProps> = ({
 
         <AccordionSection
           title="04. C-Axis (1st & 2nd Cycle Rotation)"
-          subtitle="Head angle sweep for Cycle 1 and optional Cycle 2"
+          subtitle="0° parallel to X-axis (ring width) · ±90° circumferential"
           defaultOpen={true}
         >
           <div className="text-[11px] font-semibold text-slate-600">

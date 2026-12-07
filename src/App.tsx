@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, Info } from 'lucide-react';
 import {
   CbParams,
@@ -34,6 +34,7 @@ import { MachineAxesView } from './components/MachineAxesView';
 import { CutGeometryView } from './components/CutGeometryView';
 import { CutTableView } from './components/CutTableView';
 import { CbWorkspaceView } from './components/CbWorkspaceView';
+import { AuthMode, LoginScreen } from './components/LoginScreen';
 
 const WHITE_MC_TABS: { id: WorkspaceTab; label: string }[] = [
   { id: 'diagram', label: 'Surface Diagram' },
@@ -58,7 +59,137 @@ function shallowEqual<T extends object>(a: T, b: T): boolean {
   return true;
 }
 
+interface AuthState {
+  checking: boolean;
+  authenticated: boolean;
+  mode: AuthMode;
+  token: string | null;
+  serverError: string | null;
+}
+
 export default function App() {
+  // Bearer session token stays strictly in React memory (never persisted to localStorage/sessionStorage)
+  const [auth, setAuth] = useState<AuthState>({
+    checking: true,
+    authenticated: false,
+    mode: 'env',
+    token: null,
+    serverError: null,
+  });
+
+  const checkAuthStatus = useCallback(async (existingToken: string | null = null) => {
+    setAuth((prev) => ({ ...prev, checking: true, serverError: null }));
+    try {
+      const headers: Record<string, string> = {};
+      if (existingToken) {
+        headers.Authorization = `Bearer ${existingToken}`;
+      }
+      const res = await fetch('/api/auth/status', {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+      });
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        setAuth({
+          checking: false,
+          authenticated: false,
+          mode: 'env',
+          token: null,
+          serverError:
+            'Authentication server is unreachable. Start RingCut 2D with the Node.js server and configure APP_PASSWORD.',
+        });
+        return;
+      }
+      const data = (await res.json()) as {
+        mode?: AuthMode;
+        authenticated?: boolean;
+      };
+      const isAuthed = Boolean(data.authenticated && existingToken);
+      setAuth({
+        checking: false,
+        authenticated: isAuthed,
+        mode: data.mode ?? 'env',
+        token: isAuthed ? existingToken : null,
+        serverError: null,
+      });
+    } catch {
+      setAuth({
+        checking: false,
+        authenticated: false,
+        mode: 'env',
+        token: null,
+        serverError:
+          'Unable to reach the authentication server. Verify the server is running and try again.',
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkAuthStatus(null);
+  }, [checkAuthStatus]);
+
+  const handleAuthenticated = useCallback(
+    (token: string, nextMode: 'env' | 'claimed') => {
+      setAuth({
+        checking: false,
+        authenticated: true,
+        mode: nextMode,
+        token,
+        serverError: null,
+      });
+    },
+    []
+  );
+
+  const handleLogout = useCallback(async () => {
+    const currentToken = auth.token;
+    setAuth((prev) => ({
+      ...prev,
+      authenticated: false,
+      token: null,
+    }));
+    if (currentToken) {
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${currentToken}`,
+          },
+        });
+      } catch {
+        // Local session state is already cleared
+      }
+    }
+  }, [auth.token]);
+
+  if (auth.checking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
+        Checking workspace access...
+      </div>
+    );
+  }
+
+  if (!auth.authenticated) {
+    return (
+      <LoginScreen
+        mode={auth.mode}
+        serverError={auth.serverError}
+        onAuthenticated={handleAuthenticated}
+        onRetryStatus={() => void checkAuthStatus(null)}
+      />
+    );
+  }
+
+  return <RingCutWorkspace onLogout={() => void handleLogout()} />;
+}
+
+interface RingCutWorkspaceProps {
+  onLogout: () => void;
+}
+
+function RingCutWorkspace({ onLogout }: RingCutWorkspaceProps) {
   const defaultWhitePreset = MACHINE_PRESETS[0];
   const defaultCbPreset = CB_PRESETS[0];
 
@@ -462,6 +593,7 @@ export default function App() {
           <MachineSwitcher
             activeMachine={activeMachine}
             onSelectMachine={handleSelectMachine}
+            onLogout={onLogout}
           />
 
           {activeMachine === 'white-mc' ? (

@@ -6,3 +6,6 @@ services:
     restart: unless-stopped
     ports:
       - "3000:80"
+    environment:
+      - APP_PASSWORD=${APP_PASSWORD}
+
